@@ -63,207 +63,172 @@ let deviceName;
 
 let stateRecv; // string
 
-// Check OS
-const platform = navigator.platform;
-const userAgent = navigator.userAgent;
-const isMac = /Mac/.test(platform);
-const isAndroid = /Android/.test(userAgent);
-const isScanningSupported = isAndroid || isMac;
+// UI state is separate from the firmware's command/response state.
+let uiPhase = 'idle';
+let bluetoothSupported = false;
+let scanning = false;
+let scanPending = false;
+let dataReady = false;
+let commandTimer;
+let setupTimers = [];
+let connectionEpoch = 0;
+let intentionalDisconnect = false;
+let connectAttempt = 0;
+let measuredInterval = null;
+let dataDeviceName;
+let alertCopy;
+const noSleep = typeof NoSleep === 'function' ? new NoSleep() : { enable() {}, disable() {} };
+const translate = (ja, en) => document.getElementById('languageSelect').value === 'en' ? en : ja;
+const commandControls = [buttonGetData, buttonCheckWake, buttonCheckSleep, buttonCheckSens,
+  buttonCheckSave, buttonCheckDeviceName, buttonSubmitWake, buttonSubmitSleep,
+  buttonSubmitSens, buttonSubmitSave, buttonSubmitDeviceName, buttonClearEEPROM,
+  inputDeviceNameText, inputSleepText];
 
-// NoSleep.js
-const noSleep = new NoSleep();
+function showAlert(ja, en) {
+  alertCopy = [ja, en];
+  alertMessage.textContent = translate(ja, en);
+  alertBox.hidden = false;
+}
+function clearAlert() { alertCopy = null; alertBox.hidden = true; }
+function validInterval() { return /^\d+$/.test(inputSleepText.value) && Number(inputSleepText.value) >= 60 && Number(inputSleepText.value) <= 65535; }
+function refreshDemoUi() {
+  const ready = uiPhase === 'connected';
+  const busy = stateRecv && stateRecv !== 'main';
+  const connecting = uiPhase === 'connecting' || uiPhase === 'preparing';
+  for (const button of buttonConnect) {
+    button.hidden = ready || uiPhase === 'receiving';
+    button.disabled = !bluetoothSupported || connecting || scanning || scanPending;
+    button.textContent = connecting ? translate('接続を待っています…', 'Connecting…') : translate('接続する', 'Connect');
+  }
+  for (const button of buttonDisconnect) {
+    button.disabled = !(ready || uiPhase === 'receiving');
+    button.textContent = uiPhase === 'receiving' ? translate('読み取りを中止して切断する', 'Cancel transfer and disconnect') : translate('切断して記録を始める', 'Disconnect to start recording');
+  }
+  for (const control of commandControls) control.disabled = !ready || Boolean(busy);
+  buttonSubmitSleep.disabled = !ready || Boolean(busy) || !validInterval();
+  buttonSubmitDeviceName.disabled = !ready || Boolean(busy) || !/^[a-zA-Z0-9]{1,5}$/.test(inputDeviceNameText.value);
+  buttonDownload.disabled = !dataReady;
+  document.getElementById('measurement-interval').textContent = measuredInterval === null ? '—' : measuredInterval + translate(' 秒', ' seconds');
+  buttonGetData.textContent = uiPhase === 'receiving' ? translate('記録を読み取り中…', 'Reading stored data…') : translate('記録を読み取る（Get Data）', 'Read stored data (Get Data)');
+  const phases = {
+    idle: [translate('未接続', 'Not connected'), translate('Leafonyを接続待ちにして、接続ボタンを押してください。', 'Put Leafony in its connection window, then select Connect.')],
+    unsupported: [translate('この環境では接続できません', 'Bluetooth connection unavailable'), translate('Web Bluetoothに対応したブラウザで、HTTPSのページを開いてください。OSのBluetooth設定とブラウザの使用許可も確認してください。', 'Open this HTTPS page in a browser with Web Bluetooth. Check Bluetooth settings and browser permissions.')],
+    connecting: [translate('接続待ち', 'Waiting to connect'), translate('機器の選択画面で、Leaf_で始まる名前を選んでください。', 'Choose your Leaf_ device in the browser dialog.')],
+    preparing: [translate('接続の準備中', 'Preparing the connection'), translate('Leafonyの通信と時刻を準備しています。少しお待ちください。', 'Preparing communication and setting the clock. Please wait.')],
+    connected: [translate('接続済み', 'Connected'), translate('測定間隔を確認し、切断すると本体での記録が始まります。記録済みのデータを読む場合は手順4へ進みます。', 'Check the interval, then disconnect to record. To read existing data, go to step 4.')],
+    recording: [translate('記録を待っています（切断中）', 'Waiting for readings (disconnected)'), translate('電源を入れたまま測定間隔以上待ち、もう一度振って再接続してください。', 'Leave Leafony powered on for at least one interval, then shake it and reconnect.')],
+    receiving: [translate('記録を読み取り中', 'Reading stored data'), translate('読み取りが終わるまで、Leafonyの電源を切らずにお待ちください。', 'Keep Leafony powered on until the transfer finishes.')],
+    complete: [translate('読み取り完了（切断済み）', 'Transfer complete (disconnected)'), translate('下のグラフで確認できます。新しい記録を読むときは、もう一度接続してください。', 'See your graph below. Connect again to read newer data.')],
+    cancelled: [translate('接続していません', 'Not connected'), translate('機器の選択をキャンセルしました。準備できたら、もう一度接続できます。', 'Device selection was cancelled. Select Connect when you are ready.')],
+  };
+  const phase = phases[uiPhase] || phases.idle;
+  document.getElementById('connection-status').textContent = phase[0];
+  document.getElementById('connection-message').textContent = phase[1];
+  document.getElementById('logger-state').textContent = uiPhase === 'recording' ? phase[1] : '';
+  const scanSupported = bluetoothSupported && typeof navigator.bluetooth.requestLEScan === 'function';
+  buttonLescan.disabled = !scanSupported || ready || connecting || scanPending || uiPhase === 'receiving';
+  buttonLescan.hidden = scanning;
+  buttonLestop.hidden = !scanning;
+  buttonLescan.textContent = translate('スキャンする', 'Scan beacons');
+  buttonLestop.textContent = translate('スキャンを止める', 'Stop scanning');
+  document.getElementById('scan-support').textContent = scanSupported
+    ? translate('接続を切った状態で使います。スキャン中は画面がスリープしないようにします。', 'Use while disconnected. The app tries to keep the screen awake during scanning.')
+    : translate('このブラウザではビーコンスキャンを利用できません。上の接続・記録・グラフ表示とは別の機能です。', 'Beacon scanning is unavailable in this browser. It is separate from connection, recording and graphs above.');
+  if (alertCopy) alertMessage.textContent = translate(...alertCopy);
+}
+function finishCommand() { clearTimeout(commandTimer); stateRecv = 'main'; refreshDemoUi(); }
+function watchCommand() {
+  clearTimeout(commandTimer);
+  commandTimer = setTimeout(() => {
+    const wasReceiving = uiPhase === 'receiving';
+    finishCommand();
+    showAlert('応答を受け取れませんでした。接続し直して、もう一度操作してください。', 'No response received. Reconnect and try again.');
+    if (wasReceiving) { uiPhase = 'idle'; leafony.disconnect(); }
+    refreshDemoUi();
+  }, 30000);
+}
 
-/**
- * 
- */
 window.onload = async function () {
-  if (!isScanningSupported) {
-    document.getElementById('feature-beacon').style.display = 'none';
-  }
-
+  stateRecv = 'main';
   initChart();
-
   leafony = new Leafony();
-
-  if (!leafony.getBleAvailability()) {
-    alertBox.style.display = '';
-    alertMessage.textContent = 'WebBluetooth API is not available on this device.'
-  }
-
-  leafony.onConnected(async function (uniqueName) {
-    setTimeout(async function () {
-      await setTimestamp();
-      setTimeout(checkVersion, 1500);
-
-      for(let i=0; i<buttonConnect.length; i++) {
-        buttonConnect[i].style.display = 'none';
-        buttonDisconnect[i].style.display = '';
-        textUniqueName[i].innerText = uniqueName;
-      }
-
+  bluetoothSupported = window.isSecureContext !== false && Boolean(navigator.bluetooth && navigator.bluetooth.requestDevice);
+  uiPhase = bluetoothSupported ? 'idle' : 'unsupported';
+  refreshDemoUi();
+  leafony.onConnected(function (uniqueName) {
+    const epoch = connectionEpoch;
+    uiPhase = 'preparing';
+    refreshDemoUi();
+    setupTimers.push(setTimeout(async () => {
+      if (epoch !== connectionEpoch || !leafony.isConnected()) return;
+      if (!await setTimestamp()) { leafony.disconnect(); return; }
+      if (epoch !== connectionEpoch || !leafony.isConnected()) return;
+      for (const text of textUniqueName) text.innerText = uniqueName;
       deviceName = uniqueName;
-
-      buttonGetData.disabled = false;
-      buttonCheckWake.disabled = false;
-      buttonCheckSleep.disabled = false;
-      buttonCheckSens.disabled = false;
-      buttonCheckSave.disabled = false;
-      buttonCheckDeviceName.disabled = false;
-      buttonSubmitWake.disabled = false;
-      buttonSubmitSleep.disabled = false
-      buttonSubmitSens.disabled = false;
-      buttonSubmitSave.disabled = false;
-      buttonSubmitDeviceName.disabled = false;
-      buttonClearEEPROM.disabled = false;
-      inputDeviceNameText.disabled = false;
-      inputSleepText.disabled = false;
-      buttonLescan.disabled = true;
-    }, 1500);
+      uiPhase = 'connected';
+      refreshDemoUi();
+      setupTimers.push(setTimeout(() => { if (epoch === connectionEpoch) checkVersion(); }, 1500));
+    }, 1500));
   });
-
-  // Beacon event
-  leafony.onAdvertisementReceived((devname, state) => {
-    onAdvertisementReceived(devname, state);
-  });
-
-  // Characteristics event
-  leafony.onStateChange((state) => {
-    onStateChange(state);
-  });
-
-  // Disconnected event
-  leafony.onDisconnected((state) => {
-    onDisconnected(state);
-  });
-
-  buttonGetData.disabled = true;
-  buttonCheckWake.disabled = true;
-  buttonCheckSleep.disabled = true;
-  buttonCheckSens.disabled = true;
-  buttonCheckSave.disabled = true;
-  buttonCheckDeviceName.disabled = true;
-  buttonSubmitWake.disabled = true;
-  buttonSubmitSleep.disabled = true;
-  buttonSubmitSens.disabled = true;
-  buttonSubmitSave.disabled = true;
-  buttonSubmitDeviceName.disabled = true;
-  buttonClearEEPROM.disabled = true;
-  inputDeviceNameText.disabled = true;
-  inputSleepText.disabled = true;
-
-  inputSheetsUrl.value = await localStorage.getItem('sheetsurl');
+  leafony.onAdvertisementReceived(onAdvertisementReceived);
+  leafony.onStateChange(onStateChange);
+  leafony.onDisconnected(onDisconnected);
+  try { inputSheetsUrl.value = localStorage.getItem('sheetsurl') || ''; } catch (_) { inputSheetsUrl.value = ''; }
+  if (bluetoothSupported) {
+    try {
+      if (!await leafony.getBleAvailability() && uiPhase === 'idle') showAlert('Bluetoothを利用できません。OSのBluetooth設定を確認してから、接続を試してください。', 'Bluetooth is unavailable. Check your system settings, then try Connect.');
+    } catch (_) { /* requestDevice still provides a useful browser error if availability cannot be read. */ }
+  }
 };
 
-/**
- * Download CSV button
- */
 buttonDownload.addEventListener('click', () => {
-  let bom_utf_8 = new Uint8Array([0xEF, 0xBB, 0xBF]);
-  // let csvText = `Device Name,${deviceName}\n`;
+  if (!dataReady) return;
+  const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
   let csvText = 'Device Name,Time,Temperature,Humidity,Illuminance,Battery Voltage\n';
-
-  for (var i = 1; i < arrayTemp.length; i++) {
-    csvText += deviceName + ','  + arrayTime[i] + ',' + arrayTemp[i] + ',' +
-      arrayHumd[i] + ',' + arrayIlum[i] + ',' + arrayBatt[i] + '\n';
+  for (let i = 1; i < arrayTemp.length; i++) csvText += dataDeviceName + ',' + arrayTime[i] + ',' + arrayTemp[i] + ',' + arrayHumd[i] + ',' + arrayIlum[i] + ',' + arrayBatt[i] + '\n';
+  const url = window.URL.createObjectURL(new Blob([bom, csvText], { type: 'text/csv' }));
+  const downloader = document.getElementById('downloader');
+  downloader.download = 'data.csv'; downloader.href = url; downloader.click();
+  setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+});
+for (const button of buttonConnect) button.addEventListener('click', async () => {
+  if (!bluetoothSupported || scanning || ['connecting', 'preparing', 'connected', 'receiving'].includes(uiPhase)) return;
+  const attempt = ++connectAttempt;
+  clearAlert(); connectionEpoch += 1; measuredInterval = null; inputSleepText.value = ''; inputDeviceNameText.value = ''; uiPhase = 'connecting'; refreshDemoUi();
+  leafony.disableSleep();
+  let connected = false;
+  try { connected = await leafony.connect(); } catch (_) { /* Restore controls below. */ }
+  if (attempt !== connectAttempt) return;
+  if (!connected) {
+    const error = leafony.getLastError ? leafony.getLastError() : null;
+    uiPhase = error && error.name === 'NotFoundError' ? 'cancelled' : 'idle';
+    if (uiPhase !== 'cancelled') showAlert('接続できませんでした。Leafonyをもう一度振り、接続待ちの間に選び直してください。Bluetoothの使用許可も確認してください。', 'Could not connect. Shake Leafony and choose it during the connection window. Check Bluetooth permissions too.');
+    refreshDemoUi();
   }
-
-  let blob = new Blob([bom_utf_8, csvText], { "type": "text/csv" });
-
-  let url = window.URL.createObjectURL(blob);
-
-  let downloader = document.getElementById("downloader");
-  downloader.download = "data.csv";
-  downloader.href = url;
-  $("#downloader")[0].click();
-
-  delete csvText;
-  delete blob;
 });
-
-/**
- * Connect button
- */
-for (let i=0; i<buttonConnect.length; i++) {
-  buttonConnect[i].addEventListener('click', async () => {
-    // Spinner connect button
-    for (let j=0; j<buttonConnect.length; j++) {
-      buttonConnect[j].disabled = true;
-      buttonConnect[j].innerHTML = '<span class="spinner-border" role="status" aria-hidden="true"></span> Connecting...';
-      buttonLescan.disabled = true;
-    }
-
-    // initialize display
-    initChart();
-
-    // connect to leafony
-    leafony.disableSleep();
-
-    let isConnected = await leafony.connect();
-
-    if (!isConnected) {
-      for (let j=0; j<buttonConnect.length; j++) {
-        buttonConnect[j].disabled = false;
-        buttonConnect[j].innerHTML = 'Connect';
-        buttonLescan.disabled = false;
-      }
-    }
-
-    return isConnected;
-  });
-}
-
-/**
- * Disconnect button
- */
-for (let i=0; i<buttonConnect.length; i++) {
-  buttonDisconnect[i].addEventListener('click', () => {
-    leafony.disconnect();
-
-    for (let j=0; j<buttonConnect.length; j++) {
-      buttonConnect[j].style.display = '';
-      buttonDisconnect[j].style.display = 'none';
-      buttonConnect[j].disabled = false;
-      buttonConnect[j].innerHTML = 'Connect';
-    }
-  });
-}
-
-/**
- * Get Data button
- */
-buttonGetData.addEventListener('click', function () {
-  buttonGetData.innerHTML = '<span class="spinner-border" role="status" aria-hidden="true"></span> Receiving data...';
-  buttonGetData.disabled = true;
-  dataCount = 0;
-  textGetDataStatus.innerText = 'Waiting for response...'
-  stateRecv = 'getData';
-  sendCommand('getData');
+for (const button of buttonDisconnect) button.addEventListener('click', () => {
+  intentionalDisconnect = true;
+  leafony.disconnect();
 });
-
-
-/**
- * Scanning button
- */
-buttonLescan.addEventListener('click', function () {
-  leafony.lescan();
-  noSleep.enable();
-
-  buttonLescan.style.display = 'none';
-  buttonLestop.style.display = '';
+buttonGetData.addEventListener('click', () => {
+  if (uiPhase !== 'connected' || stateRecv !== 'main') return;
+  clearAlert(); initChart(); dataCount = 0; dataReady = false; dataDeviceName = deviceName;
+  document.getElementById('data-results').hidden = true;
+  document.getElementById('data-empty').hidden = false;
+  uiPhase = 'receiving'; stateRecv = 'getData';
+  textGetDataStatus.innerText = translate('応答を待っています…', 'Waiting for a response…');
+  refreshDemoUi(); sendCommand('getData');
 });
-
-
-/**
- * Stop scanning button
- */
-buttonLestop.addEventListener('click', function () {
-  leafony.lestop();
-  noSleep.disable();
-
-  buttonLescan.style.display = '';
-  buttonLestop.style.display = 'none';
+buttonLescan.addEventListener('click', async () => {
+  if (buttonLescan.disabled) return;
+  clearAlert(); scanPending = true; refreshDemoUi();
+  const started = await leafony.lescan();
+  scanPending = false; scanning = Boolean(started);
+  if (scanning) { try { await noSleep.enable(); } catch (_) {} }
+  else showAlert('スキャンを開始していません。許可を確認し、必要なときにもう一度お試しください。', 'Scanning did not start. Check permission and try again when needed.');
+  refreshDemoUi();
 });
-
+buttonLestop.addEventListener('click', () => { leafony.lestop(); noSleep.disable(); scanning = false; refreshDemoUi(); });
 
 /**
  * Wake time check button
@@ -323,23 +288,16 @@ buttonSubmitWake.addEventListener('click', function () {
  * Sleep time submit button
  */
 buttonSubmitSleep.addEventListener('click', function () {
-  // sleep time should be over 60 secounds in order not to break EEPROM.
-  if (!inputSleepText.value || parseInt(inputSleepText.value, 10) < 60) {
+  // Keep the firmware's supported interval range.
+  if (!validInterval()) {
     return;
   }
   sendCommand('setSleep ' + inputSleepText.value);
 });
 
-inputSleepText.addEventListener('input', function () {
-  if (!inputSleepText.value ||
-      parseInt(inputSleepText.value, 10) < 60 ||
-      parseInt(inputSleepText.value, 10) > 65535) {
-    inputSleepText.classList.add('is-invalid');
-    buttonSubmitSleep.disabled = true;
-  } else {
-    inputSleepText.classList.remove('is-invalid');
-    buttonSubmitSleep.disabled = false;
-  }
+inputSleepText.addEventListener('input', () => {
+  inputSleepText.classList.toggle('is-invalid', !validInterval());
+  refreshDemoUi();
 });
 
 /**
@@ -368,28 +326,24 @@ buttonSubmitSave.addEventListener('click', function () {
  * Save frequency submit button
  */
 buttonSubmitDeviceName.addEventListener('click', function () {
-  if (!inputDeviceNameText.value) {
+  if (!/^[a-zA-Z0-9]{1,5}$/.test(inputDeviceNameText.value)) {
     return;
   }
   sendCommand('setDevName ' + inputDeviceNameText.value);
 });
 
 
-inputDeviceNameText.addEventListener('input', function () {
-  if (/^(\w{1,5})$/g.test(inputDeviceNameText.value)) {
-    inputDeviceNameText.classList.remove('is-invalid');
-    buttonSubmitDeviceName.disabled = false;
-  } else {
-    inputDeviceNameText.classList.add('is-invalid');
-    buttonSubmitDeviceName.disabled = true;
-  }
+inputDeviceNameText.addEventListener('input', () => {
+  inputDeviceNameText.classList.toggle('is-invalid', !/^[a-zA-Z0-9]{1,5}$/.test(inputDeviceNameText.value));
+  refreshDemoUi();
 });
 
 /**
  * Wake time check button
  */
 buttonClearEEPROM.addEventListener('click', function () {
-  textClearEEPROMStatus.innerText = 'Waiting for response...'
+  if (!window.confirm(translate('本体の記録をすべて消去します。元に戻せません。続けますか？', 'Erase all stored readings? This cannot be undone.'))) return;
+  textClearEEPROMStatus.innerText = translate('消去の応答を待っています…', 'Waiting for erase response…');
   stateRecv = "clearEEPROM";
   sendCommand('clearEEPROM');
 });
@@ -403,6 +357,12 @@ function initChart() {
   arrayHumd = ['Humidity', 0];
   arrayIlum = ['Illuminance', 0];
   arrayBatt = ['Battery', 0];
+
+  if (chartTemp) chartTemp.destroy();
+  if (chartIlum) chartIlum.destroy();
+  if (chartBatt) chartBatt.destroy();
+  chartTemp = chartIlum = chartBatt = null;
+  if (typeof c3 === 'undefined') return;
 
   chartTemp = c3.generate({
     bindto: '#chart-temp',
@@ -581,6 +541,13 @@ const drawChart = () => {
   arrayIlum.splice(1, 1);
   arrayBatt.splice(1, 1);
 
+  document.getElementById('data-results').hidden = false;
+  if (!chartTemp) {
+    showAlert('この環境ではグラフを表示できません。取得した記録はCSVで保存できます。', 'Charts are unavailable here. You can save the retrieved readings as CSV.');
+    return;
+  }
+  // Resize after revealing the chart container.
+  for (const chart of [chartTemp, chartIlum, chartBatt]) chart.resize();
   // Update charts
   chartTemp.load({
     columns: [
@@ -622,6 +589,7 @@ function onStateChange(state) {
   }
   else if (stateRecv === 'checkSleep') {
     inputSleepText.value = parseInt(recv);
+    measuredInterval = parseInt(recv);
     stateRecv = 'main';
   }
   else if (stateRecv === 'checkWake') {
@@ -646,26 +614,35 @@ function onStateChange(state) {
   else if (stateRecv === 'clearEEPROM') {
     if (recv === 'finish') {
       console.log('clearEEPROM Finished!')
-      textClearEEPROMStatus.innerText = 'EEPROM clear successfully finished!';
+      textClearEEPROMStatus.innerText = translate('記録をすべて消去しました。', 'All stored readings were erased.');
       leafony.disconnect(); // Automatically disconnect from Leafony.
       stateRecv = 'main';
     } else {
-      textClearEEPROMStatus.innerText = `${parseInt(recv)}bytes/2040bytes cleared.`;
+      textClearEEPROMStatus.innerText = translate(`${parseInt(recv)} / 2040バイトを消去しました。`, `${parseInt(recv)} / 2040 bytes erased.`);
+      watchCommand();
     }
   }
   else if (stateRecv === 'getData'){
     if (recv === 'finish') {
       console.log('getData Finished!');
-      buttonGetData.innerHTML = 'Get Data';
-      buttonGetData.disabled = false;
-      drawChart();
-      leafony.disconnect(); // Automatically disconnect from Leafony.
+      dataReady = arrayTemp.length > 2;
+      if (dataReady) {
+        drawChart();
+        document.getElementById('data-empty').hidden = true;
+        textGetDataStatus.innerText = translate(`${arrayTemp.length - 1}件の記録を読み取りました。`, `Read ${arrayTemp.length - 1} stored readings.`);
+      } else {
+        textGetDataStatus.innerText = translate('表示できる記録がありません。電源を入れたまま切断し、測定間隔以上待ってから再接続してください。', 'No readings to display. Disconnect, leave Leafony powered on for at least one interval, then reconnect.');
+      }
       stateRecv = 'main';
+      uiPhase = dataReady ? 'complete' : 'recording';
+      leafony.disconnect(); // Automatically disconnect from Leafony.
+      refreshDemoUi();
     }
     else {
       dataCount += 1;
-      textGetDataStatus.innerText = `${dataCount}/169 samples are received.`;
+      textGetDataStatus.innerText = translate(`${dataCount} / 最大169件を読み取り中…`, `Receiving ${dataCount} / up to 169 readings…`);
       decodeData(state);
+      watchCommand();
     }
   }
   else if (stateRecv === 'main') {
@@ -674,6 +651,7 @@ function onStateChange(state) {
   else {
     console.error('Invalid state.')
   }
+  if (stateRecv === 'main') { clearTimeout(commandTimer); refreshDemoUi(); }
 }
 
 /**
@@ -720,43 +698,39 @@ async function onAdvertisementReceived(devname, state) {
  * @param {*} state 
  */
 function onDisconnected(state) {
-
-  for(let i=0; i<buttonConnect.length; i++) {
-    buttonConnect[i].style.display = '';
-    buttonDisconnect[i].style.display = 'none';
-    buttonConnect[i].disabled = false;
-    buttonConnect[i].innerHTML = 'Connect';
-    textUniqueName[i].innerText = '';
-    textFWVersion[i].innerText = '';
+  connectionEpoch += 1;
+  setupTimers.forEach(clearTimeout); setupTimers = [];
+  clearTimeout(commandTimer);
+  const interrupted = uiPhase === 'receiving';
+  if (interrupted) {
+    textGetDataStatus.innerText = translate('読み取りを中止しました。接続し直して、記録をもう一度読み取ってください。', 'Transfer interrupted. Reconnect and read stored data again.');
+    dataReady = false;
   }
-
-  buttonGetData.disabled = true;
-  buttonCheckWake.disabled = true;
-  buttonCheckSleep.disabled = true;
-  buttonCheckSens.disabled = true;
-  buttonCheckSave.disabled = true;
-  buttonCheckDeviceName.disabled = true;
-  buttonSubmitWake.disabled = true;
-  buttonSubmitSleep.disabled = true;
-  buttonSubmitSens.disabled = true;
-  buttonSubmitSave.disabled = true;
-  buttonSubmitDeviceName.disabled = true;
-  buttonClearEEPROM.disabled = true;
-  inputDeviceNameText.disabled = true;
-  inputSleepText.disabled = true;
-  buttonLescan.disabled = false;
+  if (uiPhase !== 'complete' && uiPhase !== 'recording') uiPhase = intentionalDisconnect && !interrupted ? 'recording' : 'idle';
+  intentionalDisconnect = false;
+  stateRecv = 'main';
+  for (const text of textUniqueName) text.innerText = '';
+  for (const text of textFWVersion) text.innerText = '—';
+  refreshDemoUi();
 }
 
-/**
- * Send command to Leafony.
- * If leafony is not connected, show alert popups.
- * @param {string} command
- */
+/** Send the existing firmware command, while recovering UI controls on failure. */
 const sendCommand = async (command) => {
-  if (leafony.isConnected()) {
+  if (!leafony || !leafony.isConnected()) {
+    showAlert('接続が切れています。手順1から接続し直してください。', 'Not connected. Reconnect in step 1.');
+    finishCommand(); return false;
+  }
+  refreshDemoUi();
+  try {
     await leafony.sendCommand(command);
-  } else {
-    alertController.style.display = "";
+    if (stateRecv !== 'main') watchCommand();
+    return true;
+  } catch (_) {
+    const wasReceiving = uiPhase === 'receiving';
+    showAlert('操作を送信できませんでした。Leafonyの電源と距離を確認し、接続し直してください。', 'Could not send the command. Check power and distance, then reconnect.');
+    finishCommand();
+    if (wasReceiving) leafony.disconnect();
+    refreshDemoUi(); return false;
   }
 }
 
@@ -765,7 +739,7 @@ const sendCommand = async (command) => {
  */
 const timeStamp = () => {
   let now = new Date();
-  timestamp = Math.floor(now.getTime() / 1000);
+  const timestamp = Math.floor(now.getTime() / 1000);
   return timestamp;
 }
 
@@ -773,13 +747,15 @@ const timeStamp = () => {
  * Set Timestamp
  */
 const setTimestamp = async () => {
-  await sendCommand('setTime ' + timeStamp());
+  return await sendCommand('setTime ' + timeStamp());
 }
 
 /**
  * Firmware Version Check
  */
 const checkVersion = async () => {
+  if (uiPhase !== 'connected') return;
+  if (stateRecv !== 'main') { setupTimers.push(setTimeout(checkVersion, 500)); return; }
   stateRecv = 'checkVersion';
   await sendCommand('version');
 }
@@ -788,5 +764,10 @@ const checkVersion = async () => {
  * 
  */
 buttonSaveurl.addEventListener('click', async () => {
-  localStorage.setItem('sheetsurl', inputSheetsUrl.value);
+  try {
+    localStorage.setItem('sheetsurl', inputSheetsUrl.value);
+    document.getElementById('sheets-status').textContent = translate('送信先を保存しました。', 'Destination saved.');
+  } catch (_) {
+    showAlert('このブラウザでは送信先を保存できません。保存の許可を確認してください。', 'Cannot save the destination. Check browser storage permissions.');
+  }
 });

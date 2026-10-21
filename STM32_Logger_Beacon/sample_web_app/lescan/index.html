@@ -1,414 +1,107 @@
 <!DOCTYPE html>
 <html lang="ja">
-
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1,shrink-to-fit=no">
-  <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css"
-    integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw1T" crossorigin="anonymous">
-  <!-- <link rel="stylesheet" href="styles.css"> -->
-
-  <title>Leafony Logger Beacon</title>
-
-  <style type="text/css">
-  body {
-    font-family: "Noto Sans Japanese", sans-serif;
-  }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leafony Logger Beacon｜記録したデータを見る</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/c3/0.7.20/c3.css">
+  <link rel="stylesheet" href="styles.css">
 </head>
-
-<body class="bg-light">
-  <!-- View on Github Button
-    Copyright (c) 2016 Tim Holman - http://tholman.com
-    The MIT License - https://github.com/tholman/github-corners/blob/master/license.md
-  -->
-  <a href="https://github.com/Leafony/Sample-Sketches/tree/master/STM32_Logger_Beacon" class="github-corner" aria-label="View source on GitHub">
-    <svg width="80" height="80" viewBox="0 0 250 250" style="fill:#fff; color:#343a40; position: absolute; top: 0; border: 0; right: 0;" aria-hidden="true">
-      <path d="M0,0 L115,115 L130,115 L142,142 L250,250 L250,0 Z"></path>
-      <path d="M128.3,109.0 C113.8,99.7 119.0,89.6 119.0,89.6 C122.0,82.7 120.5,78.6 120.5,78.6 C119.2,72.0 123.4,76.3 123.4,76.3 C127.3,80.9 125.5,87.3 125.5,87.3 C122.9,97.6 130.6,101.9 134.4,103.2" fill="currentColor" style="transform-origin: 130px 106px;" class="octo-arm"></path>
-      <path d="M115.0,115.0 C114.9,115.1 118.7,116.5 119.8,115.4 L133.7,101.6 C136.9,99.2 139.9,98.4 142.2,98.6 C133.8,88.0 127.5,74.4 143.8,58.0 C148.5,53.4 154.0,51.2 159.7,51.0 C160.3,49.4 163.2,43.6 171.4,40.1 C171.4,40.1 176.1,42.5 178.8,56.2 C183.1,58.6 187.2,61.8 190.9,65.4 C194.5,69.0 197.7,73.2 200.1,77.6 C213.8,80.2 216.3,84.9 216.3,84.9 C212.7,93.1 206.9,96.0 205.4,96.6 C205.1,102.4 203.0,107.8 198.3,112.5 C181.9,128.9 168.3,122.5 157.7,114.1 C157.9,116.9 156.7,120.9 152.7,124.9 L141.0,136.5 C139.8,137.7 141.6,141.9 141.8,141.8 Z" fill="currentColor" class="octo-body"></path>
-    </svg>
-  </a>
-  <style>.github-corner:hover .octo-arm{animation:octocat-wave 560ms ease-in-out}@keyframes octocat-wave{0%,100%{transform:rotate(0)}20%,60%{transform:rotate(-25deg)}40%,80%{transform:rotate(10deg)}}@media (max-width:500px){.github-corner:hover .octo-arm{animation:none}.github-corner .octo-arm{animation:octocat-wave 560ms ease-in-out}}</style>
-
-  <!-- Main Content -->
-  <div class="py-5 bg-dark">
-    <div class="text-center text-light">
-      <h1>Leafony Logger Beacon</h1>
+<body>
+  <a class="skip-link" href="#main" data-en="Skip to controls">操作へ進む</a>
+  <header class="site-header">
+    <a class="brand" href="https://docs.leafony.com/">Leafony</a>
+    <label class="language-label" for="languageSelect">表示言語 / Language <select id="languageSelect"><option value="ja">日本語</option><option value="en">English</option></select></label>
+  </header>
+  <main id="main">
+    <div class="intro">
+      <p class="app-caption">STM32 Logger Beacon</p>
+      <h1 data-en="View your recorded data">記録したデータを見る</h1>
+      <p class="intro-lead" data-en="Record while disconnected. Reconnect to see your graph.">切断中に記録し、つなぎ直してグラフを見る。</p>
+      <p data-en="This app is for STM32 Logger Beacon. Basic Kit 2 arrives assembled with AVR. STM32 is an optional configuration when you need more memory or other capabilities.">Basic Kit 2はAVRで届きます。メモリなどに余裕が必要な場合に、STM32へ組み替えて使う任意のデモです。</p>
+      <p class="help-links"><a href="https://docs.leafony.com/getting-started/basic2/" data-en="Prepare and connect the STM32 demo" data-en-href="https://docs.leafony.com/en/getting-started/basic2/">STM32デモの準備と接続方法</a></p>
     </div>
-  </div>
+    <ol class="workflow" aria-label="操作の順序 / Workflow">
+      <li><a href="#connect-step"><span class="step-number">1</span><span data-en="Connect">接続</span></a></li>
+      <li><a href="#interval-step"><span class="step-number">2</span><span data-en="Check interval">間隔を確認</span></a></li>
+      <li><a href="#record-step"><span class="step-number">3</span><span data-en="Disconnect to record">切断して記録</span></a></li>
+      <li><a href="#data-step"><span class="step-number">4</span><span data-en="Reconnect and read">再接続してグラフ</span></a></li>
+    </ol>
+    <div id="alertBox" role="alert" hidden><p id="alertMessage"></p></div>
+    <div class="connection-status" role="status" aria-live="polite" aria-atomic="true"><strong id="connection-status">未接続</strong><p id="connection-message">Leafonyを接続待ちにして、接続ボタンを押してください。</p></div>
 
-  <div class="container">
-    <br>
-    <div id="alertBox" style="display:none;">
-      <div class="alert alert-warning" role="alert" id="alertMessage">
-        Alert Message Here.
+    <section class="step" id="connect-step" aria-labelledby="connect-heading">
+      <div class="step-heading"><span class="step-number">1</span><h2 id="connect-heading" data-en="Connect to Leafony">Leafonyに接続する</h2></div>
+      <div class="action-row"><button type="button" class="button primary" id="ble-connect-button">接続する</button><span id="textUniqueName" class="device-name"></span></div>
+      <p data-en="Turn on Leafony and shake it to enter its connection window. Within about 20 seconds, select Connect and choose your device, such as Leaf_A. Its name starts with Leaf_. The app sets its clock from your computer after connecting.">電源を入れ、Leafonyを軽く振って接続待ちにします。約20秒以内に「接続する」を押し、Leaf_Aなど、Leaf_で始まる機器を選んでください。接続後、パソコンの時刻を自動で設定します。</p>
+      <p class="firmware"><span data-en="Firmware: ">ファームウェア：</span><span id="textFWVersion">—</span></p>
+      <details class="small-details"><summary data-en="See how to enter the connection window">接続待ちにする動きを見る</summary><img src="doubletap.gif" alt="Leafonyを軽く振って接続待ちにする / Shake Leafony to enter its connection window" width="320" loading="lazy"></details>
+    </section>
+
+    <section class="step" id="interval-step" aria-labelledby="interval-heading">
+      <div class="step-heading"><span class="step-number">2</span><h2 id="interval-heading" data-en="Check the measurement interval">測定間隔を確認する</h2></div>
+      <p data-en="Read the saved interval after connecting. You can try the current setting first. To change it, open Interval, name and stored data below.">接続できたら、設定されている測定間隔を読み取ります。最初は現在の設定のまま試せます。変更する場合は、下の「測定間隔・名前・データの設定」を開いてください。</p>
+      <div class="action-row"><button type="button" class="button secondary" id="check-sleep-button" disabled data-en="Check interval">間隔を確認する</button><output id="measurement-interval">—</output></div>
+    </section>
+
+    <section class="step" id="record-step" aria-labelledby="record-heading">
+      <div class="step-heading"><span class="step-number">3</span><h2 id="record-heading" data-en="Disconnect to start recording">切断して、記録を始める</h2></div>
+      <p data-en="Leafony measures at the saved interval after disconnecting and stores up to 169 samples on the device. Leave its power on and wait for at least one interval before reading the data.">Leafonyは接続を切ったあと、設定した間隔で測定し、本体に最大169サンプルを保存します。電源を入れたまま、測定間隔以上の時間を待ってから読み取ってください。</p>
+      <button type="button" class="button primary" id="ble-disconnect-button" disabled>切断して記録を始める</button><p id="logger-state" class="note"></p>
+    </section>
+
+    <section class="step" id="data-step" aria-labelledby="data-heading">
+      <div class="step-heading"><span class="step-number">4</span><h2 id="data-heading" data-en="Reconnect and view the stored data">再接続して、記録をグラフで見る</h2></div>
+      <p data-en="Shake Leafony again and connect in step 1. Then select Read stored data (Get Data). The app disconnects automatically when the transfer finishes.">Leafonyをもう一度振って接続待ちにし、手順1の「接続する」でつなぎ直します。そのあと「記録を読み取る」を押してください。読み取りが終わると自動で切断します。</p>
+      <p><a href="#connect-step" data-en="Back to the connection button">接続ボタンへ戻る</a></p>
+      <button type="button" class="button primary" id="ble-get-button" disabled>記録を読み取る（Get Data）</button><p id="text-get-data-status" role="status" aria-live="polite"></p>
+      <p id="data-empty" class="empty-state" data-en="Your stored readings will appear here. No data has been retrieved yet.">読み取った記録がここに表示されます。まだデータは取得していません。</p>
+      <div id="data-results" hidden>
+        <div class="chart"><h3 data-en="Temperature and humidity">温度・湿度</h3><div id="chart-temp"></div></div>
+        <div class="chart"><h3 data-en="Illuminance">明るさ</h3><div id="chart-ilum"></div></div>
+        <div class="chart"><h3 data-en="Battery voltage">電池電圧</h3><div id="chart-batt"></div></div>
       </div>
-    </div>
+      <details class="optional"><summary data-en="Save readings as CSV">記録をCSVで保存する</summary><p data-en="Download readings retrieved for the graph. Read data first to enable this button.">グラフに読み取った記録をパソコンに保存します。データを取得すると保存ボタンが使えます。</p><button type="button" class="button secondary" id="button-download" disabled data-en="Save CSV">CSVを保存する</button></details>
+    </section>
 
-    <div class="row justify-content-center">
-
-      <div class="col-12 mb-3 p-3 bg-white rounded shadow-sm">
-        <h2 class="border-bottom">Language</h2>
-        <select class="form-control form-control-lg" id="languageSelect">
-          <option value="en">English</option>
-          <option value="ja">Japanese</option>
-        </select>
-      </div>
-
-      <div class="col-12 mb-3 p-3 bg-white rounded shadow-sm">
-        <h2 class="langCng border-bottom" lang="en">Start Logging</h2>
-        <h2 class="langCng border-bottom" lang="ja">センサ測定開始設定</h2>
-
-        <h4 class="langCng" lang="en">Bluetooth Connection</h4>
-        <h4 class="langCng" lang="ja">Bluetooth接続</h4>
-
-        <p class="langCng" lang="en">1. Press the Connect button to search for nearby Bluetooth.</p>
-        <p class="langCng" lang="ja">1. Connectボタンを押します。</p>
-
-        <div class="my-3 text-center">
-          <button type="button" class="btn btn-lg btn-primary" id="ble-connect-button">Connect</button>
-          <button type="button" class="btn btn-lg btn-danger" id="ble-disconnect-button" style="display:none;">Disconnect</button>
-          <div class="small text-muted"><b>Device Name: </b><span id="textUniqueName"></span></div>
-          <div class="small text-muted"><b>FW Version: </b><span id="textFWVersion"></span></div>
-        </div>
-
-        <p class="langCng" lang="en">2. When you turn on Leafony and shake it like the image below, it will enter the connection waiting mode for about 20 seconds.</p>
-        <p class="langCng" lang="ja">2. Leafonyに電源を入れて動画のように振ると、約20秒間、接続待ちモードに入ります。</p>
-
-        <div class="text-center">
-          <img src="doubletap.gif" alg="gif image" class="img-thumbnail">
-        </div>
-
-        <p class="langCng" lang="en">3. Select <b> Leaf_A </b> and press the pairing button, then the timestamp is set automatically.</p>
-        <p class="langCng" lang="ja">3. <b>Leaf_A</b>を選択し、ペア設定ボタンを押すと接続完了し、自動的にLeafonyの時刻が設定されます。</p>
-      </div>
-
-      <div class="col-12 mb-3 p-3 bg-white rounded shadow-sm">
-        <h2 class="langCng border-bottom" lang="en">Start Logging</h2>
-        <h2 class="langCng border-bottom" lang="ja">センサデータの測定開始</h2>
-
-        <p class="langCng" lang="en">1. When you press the disconnect button and exit the paring mode, Leafony start logging. During the logging mode, Leafony get the sensors' data at a certain interval, and save them in the internal non-volatile memory. (Up to 169 samples.)</p>
-        <p class="langCng" lang="ja">1. センサデータの測定は、Disconnectボタンを押して、接続モードを解除すると開始します。一定の間隔で、測定したセンサデータをビーコンの電波で発し、同時にデータをメモリ（最大169サンプル）に保存します。</p>
-
-        <div class="my-3 text-center">
-          <button type="button" class="btn btn-lg btn-primary" id="ble-connect-button">Connect</button>
-          <button type="button" class="btn btn-lg btn-danger" id="ble-disconnect-button" style="display:none;">Disconnect</button>
-          <div class="small text-muted"><b>Device Name: </b><span id="textUniqueName"></span></div>
-          <div class="small text-muted"><b>FW Version: </b><span id="textFWVersion"></span></div>
-        </div>
-      </div>
-
-      <!-- Scanning -->
-      <div class="col-12 my-3 p-3 bg-white rounded shadow-sm" id="feature-beacon">
-        <h2 class="langCng border-bottom" lang="en">Scanning Beacon</h2>
-        <h2 class="langCng border-bottom" lang="ja">ビーコンスキャン</h2>
-
-        <p class="langCng" lang="en">You can scan advertising packet (beacon).</p>
-        <p class="langCng" lang="ja">Leafonyが発するビーコンの電波をスキャンすることができます。</p>
-
-        <p class="langCng" lang="en">1.  Press <b>Scan Beacon</b> button to start scanning beacon. (This function is Android only. Please see <a href="https://github.com/WebBluetoothCG/web-bluetooth/blob/main/implementation-status.md#scanning-api">the documentation</a>.)</p>
-        <p class="langCng" lang="ja">1. <b>Scan Beacon</b>ボタンを押すと、ビーコンの電波をスキャンします。(Android限定機能です。詳しくは<a href="https://github.com/WebBluetoothCG/web-bluetooth/blob/main/implementation-status.md#scanning-api">WebBluetoothドキュメント</a>をご覧ください。)</p>
-
-        <div class="my-3 text-center">
-          <button type="button" class="btn btn-primary" id="ble-lescan-button">Scan Beacon</button>
-          <button type="button" class="btn btn-danger" id="ble-lestop-button" style="display:none;">Stop Scan</button>
-          <p class="langCng text-muted small" lang="en">Only the first time, this application requires user input. Please pless the "Allow" button.</p>
-          <p class="langCng text-muted small" lang="ja">初回のみBluetooth使用許可を確認するポップアップが表示されます。<br>スキャン中はデバイスがスリープしなくなります。</p>
-        </div>
-
-        <p class="langCng" lang="en">2. Display updated when beacon packet is received.</p>
-        <p class="langCng" lang="ja">2. ビーコンの電波をキャッチすると画面が更新されます。ビーコンの電波は初期設定で指定した測定間隔ごとに発される他、Leafonyを振って接続待ちモードに入るときにも発されます。</p>
-
-        <div class="m-3 p-3 border rounded shadow-sm text-center">
-          <p class="display-4" id="textDevNameLe">Device Name</p>
-          <div class="row mx-auto" style="max-width: 500px;">
-            <div class="col-4 text-right">
-              <ion-icon name="thermometer-outline" style="color: rgb(230, 54, 54); font-size: 56px;"></ion-icon>
-            </div>
-            <div class="col-8 text-left">
-              <p class="display-4"><span id="textTempLe">00.0℃</span></p>
-            </div>
-          </div>
-          <div class="row mx-auto" style="max-width: 500px;">
-            <div class="col-4 text-right">
-              <ion-icon name="water-outline" style="color: rgb(116, 203, 238); font-size: 56px;"></ion-icon>
-            </div>
-            <div class="col-8 text-left">
-              <p class="display-4"><span id="textHumidLe">00%</span></p>
-            </div>
-          </div>
-          <div class="row mx-auto" style="max-width: 500px;">
-            <div class="col-4 text-right">
-              <ion-icon name="battery-full-outline" style="color: rgb(112, 212, 30); font-size: 56px;"></ion-icon>
-            </div>
-            <div class="col-8 text-left">
-              <p class="display-4"><span id="textBattLe">0.00V</span></p>
-            </div>
-          </div>
-          <p class="font-weight-light" id="textTimeLe">Last Update: 0000/00/00 00:00:00</p>
-        </div>
-
-        <p class="langCng" lang="en">3. By entering the URL of the Google Sheets API, you can save the received data in Google Sheets.</p>
-        <p class="langCng" lang="ja">3. Google Sheets APIのURLを入力することで、受信したデータをGoogle Sheetsに保存することができます。詳しくは<a href="#">こちら</a>をご覧ください。</p>
-
-        <div>
-          <div class="input-group mb-3">
-            <input type="text" class="form-control" placeholder="Your Google Sheets URL" aria-label="Your Google Sheets URL" aria-describedby="save-url" id="sheets-url-input">
-            <div class="input-group-append">
-              <button class="btn btn-outline-secondary" type="button" id="save-url-button">Save</button>
-            </div>
-          </div> 
-        </div>
-      </div>
-
-      <div class="col-12 my-3 p-3 bg-white rounded shadow-sm">
-        <h2 class="langCng border-bottom" lang="en">Get Sensors Data</h2>
-        <h2 class="langCng border-bottom" lang="ja">センサデータのグラフ化</h2>
-
-        <p class="langCng" lang="en">You can graph the data measured by Leafony.</p>
-        <p class="langCng" lang="ja">Leafonyが測定したデータをグラフ化することができます。</p>
-
-        <p class="langCng" lang="en">1. Press the Connect button to search for nearby Bluetooth.</p>
-        <p class="langCng" lang="ja">1. センサデータのグラフ化は、Bluetooth接続モードで行います。Connectボタンを押して、接続モードにしてください。</p>
-
-        <div class="my-3 text-center">
-          <button type="button" class="btn btn-lg btn-primary" id="ble-connect-button">Connect</button>
-          <button type="button" class="btn btn-lg btn-danger" id="ble-disconnect-button" style="display:none;">Disconnect</button>
-          <div class="small text-muted"><b>Device Name: </b><span id="textUniqueName"></span></div>
-          <div class="small text-muted"><b>FW Version: </b><span id="textFWVersion"></span></div>
-        </div>
-
-        <p class="langCng" lang="en">2. Once the connection is established, press the Get Data button below and wait for a while to graph the sensor data.</p>
-        <p class="langCng" lang="ja">2. 接続が完了したら、Get Dataボタンを押すと、保存されたセンサデータがグラフ化されます。</p>
-
-
-        <div class="my-3 text-center">
-          <button type="button" class="btn btn-lg btn-primary" id="ble-get-button">Get Data</button>
-          <p class="text-muted" id="text-get-data-status"></p>
-        </div>
-
-        <div class="row m-3 p-3 border rounded shadow-sm">
-          <div class="col-xl-4">
-            <h2 class="text-center">Temperature & Humidity</h2>
-            <div id="chart-temp"></div>
-          </div>
-          <div class="col-xl-4">
-            <h2 class="text-center">Illuminance</h2>
-            <div id="chart-ilum"></div>
-          </div>
-          <div class="col-xl-4">
-            <h2 class="text-center">Battery Voltage</h2>
-            <div id="chart-batt"></div>
-          </div>
-        </div>
-
-        <p class="langCng" lang="en">3. Graph plots can also be downloaded as CSV files.</p>
-        <p class="langCng" lang="ja">3. グラフプロットはCSVファイルとしてダウンロードこともできます。</p>
-
-        <div class="my-3 text-center">
-          <button type="button" class="btn btn-primary" id="button-download" download="data.csv" href="#">Download All Plots as CSV</button>
-        </div>
-      </div>
-
-      <!-- Initial Settings-->
-      <div class="col-12 mb-3 p-3 bg-white rounded shadow-sm">
-        <div class="accordion" id="accordionExample">
-          <div class="card">
-            <div class="card-header" id="headingOne">
-              <h5 class="mb-0">
-                <button class="btn btn-link collapsed" type="button" data-toggle="collapse" data-target="#collapseOne" aria-expanded="false" aria-controls="collapseOne">
-                  <h4 class="langCng" lang="en">Initial Settings</h4>
-                  <h4 class="langCng" lang="ja">詳細設定</h4>
-                </button>
-              </h5>
-              <span class="langCng small" lang="en">(Optional) Set sleep time and device name. Remove saved data.</span>
-              <span class="langCng small" lang="ja">(任意) 測定間隔や名称の設定、測定データの消去ができます。</span>
-            </div>
-        
-            <div id="collapseOne" class="collapse" aria-labelledby="headingOne" data-parent="#accordionExample">
-              <div class="card-body">
-
-
-                <p class="langCng" lang="en">1. During the bluetooth paring mode, The variables like sleep time or device name can be changed.</p>
-                <p class="langCng" lang="ja">1. 初期設定は、Bluetoothの接続中に行います。</p>
-
-
-                <div class="my-3 text-center">
-                  <button type="button" class="btn btn-lg btn-primary" id="ble-connect-button">Connect</button>
-                  <button type="button" class="btn btn-lg btn-danger" id="ble-disconnect-button" style="display:none;">Disconnect</button>
-                  <div class="small text-muted"><b>Device Name: </b><span id="textUniqueName"></span></div>
-                  <div class="small text-muted"><b>FW Version: </b><span id="textFWVersion"></span></div>
-                </div>
-
-                <div class="m-md-3 p-md-3" id="settingCtrl">
-                  <div class="alert alert-warning" role="alert" style="display:none;" id="alert-controller">
-                    Error: Connect to Leafony First!
-                    <button type="button" class="close" data-dismiss="alert" aria-label="Close">
-                      <span aria-hidden="true">&times;</span>
-                    </button>
-                  </div>
-                  <div class="form-group" style="display:none;">
-                    <label for="wake-text-input">Wake Time [s] (0～65535)</label>
-                    <div class="input-group">
-                      <input type="text" class="form-control" placeholder="Wake Time" id="wake-text-input">
-                      <div class="input-group-append" id="wake-text-input">
-                        <button class="btn btn-outline-secondary" type="button" id="check-wake-button">Check</button>
-                        <button class="btn btn-outline-secondary" type="button" id="submit-wake-button">Submit</button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="form-group">
-                    <label for="sleep-text-input" class="langCng" lang="en">Sleep Time [s] (60 - 65535)</label>
-                    <label for="sleep-text-input" class="langCng" lang="ja">測定間隔 [秒] (60～65535)</label>
-                    <div class="input-group">
-                      <input type="text" class="form-control" placeholder="Sleep Time" id="sleep-text-input">
-                      <div class="input-group-append" id="sleep-text-input">
-                        <button class="btn btn-outline-secondary" type="button" id="check-sleep-button">Check</button>
-                        <button class="btn btn-outline-secondary" type="button" id="submit-sleep-button">Submit</button>
-                      </div>
-                      <div class="invalid-feedback">
-                        Sleep time is out of range. Please select the value between 60 and 65535 seconds.
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="form-group" style="display:none;">
-                    <label for="sens-text-input">Sensor ON Frequency</label>
-                    <div class="input-group">
-                      <input type="text" class="form-control" placeholder="Sensor ON Frequency" id="sens-text-input">
-                      <button class="btn btn-outline-secondary" type="button" id="check-sens-button">Check</button>
-                      <button class="btn btn-outline-secondary" type="button" id="submit-sens-button">Submit</button>
-                    </div>
-                  </div>
-
-                  <div class="form-group" style="display:none;">
-                    <label for="save-text-input">Data Save Frequency</label>
-                    <div class="input-group">
-                      <input type="text" class="form-control" placeholder="Data Save Frequency" id="save-text-input">
-                      <button class="btn btn-outline-secondary" type="button" id="check-save-button">Check</button>
-                      <button class="btn btn-outline-secondary" type="button" id="submit-save-button">Submit</button>
-                    </div>
-                  </div>
-
-                  <div class="input-group" style="display:none;">
-                    <button class="btn btn-outline-secondary" type="button" id="check-all-button">Check All</button>
-                    <button class="btn btn-outline-secondary" type="button" id="submit-all-button">Submit All</button>
-                  </div>
-
-                  <div class="form-group">
-                    <label for="device-name-input" class="langCng" lang="en">Device Name (Up to 5 characters. Alphabet or Numeric only. a-z, 0-9)</label>
-                    <label for="device-name-input" class="langCng" lang="ja">デバイス名（最大5文字、半角英数字のみ）</label>
-                    <div class="input-group">
-                      <div class="input-group-prepend">
-                        <label class="input-group-text" for="device-name-input">Leaf_</label>
-                      </div>
-                      <input type="text" class="form-control" placeholder="ABCDE" id="device-name-input">
-                      <div class="input-group-append" id="device-name-input">
-                        <button class="btn btn-outline-secondary" type="button" id="check-device-name-button">Check</button>
-                        <button class="btn btn-outline-secondary" type="button" id="submit-device-name-button">Submit</button>
-                      </div>
-                      <div class="invalid-feedback">
-                        Up to 5 characters. Alphabet or Numeric only.
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="my-3">
-                    <p class="small langCng" lang="en">Clear EEPROM and delete all saved data. (This may take several minutes...)</p>
-                    <p class="small langCng" lang="jp">EEPROMに書き込まれたセンサデータをすべて削除します。(数分かかることがあります。)</p>
-                    <button class="btn btn-outline-danger" type="button" id="clear-eeprom-button">Clear EEPROM</button>
-                    <p class="text-muted" id="text-clear-eeprom-status"></p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="py-5 bg-dark">
-    <div class="text-center text-light col-sm-12">
-      <p>&copy; 2021 Trillion-Node Engine Project</p>
-      <p>Version 1.3.0</p>
-    </div>
-  </div>
-
-  <a style="display:none;" id="downloader" href="#"></a>
-
-  <!-- Load c3.css -->
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/c3/0.7.20/c3.css" rel="stylesheet">
-
-  <!-- Load d3.js and c3.js -->
+    <section class="additional" aria-labelledby="additional-heading">
+      <h2 id="additional-heading" data-en="Optional tools">必要なときに使う機能</h2>
+      <details class="optional" id="accordionExample"><summary id="headingOne" data-en="Interval, name and stored data">測定間隔・名前・データの設定</summary><div id="collapseOne"><div id="settingCtrl">
+        <p data-en="Use these controls while connected. Disconnect after changing settings to resume recording.">接続中に使えます。設定を変更したあと、切断すると記録を再開します。</p><p id="alert-controller" role="alert" hidden></p>
+        <div class="field"><label for="sleep-text-input" data-en="Interval (60–65535 seconds)">測定間隔（60〜65535秒）</label><div class="field-row"><input type="number" id="sleep-text-input" min="60" max="65535" step="1" inputmode="numeric" aria-describedby="sleep-feedback" disabled><button type="button" class="button secondary" id="submit-sleep-button" disabled data-en="Save interval">間隔を保存する</button></div><p id="sleep-feedback" class="invalid-feedback" data-en="Enter an integer from 60 to 65535.">60〜65535の整数を入力してください。</p></div>
+        <div class="field"><label for="device-name-input" data-en="Device name (1–5 letters or numbers)">デバイス名（半角英数字1〜5文字）</label><div class="field-row"><span>Leaf_</span><input type="text" id="device-name-input" maxlength="5" autocomplete="off" aria-describedby="name-feedback" disabled><button type="button" class="button secondary" id="check-device-name-button" disabled data-en="Read name">名前を確認</button><button type="button" class="button secondary" id="submit-device-name-button" disabled data-en="Save name">名前を保存</button></div><p id="name-feedback" class="invalid-feedback" data-en="Use 1–5 letters or numbers.">半角英数字1〜5文字を入力してください。</p></div>
+        <details class="delete-data"><summary data-en="Erase all stored readings">本体の記録をすべて消去する</summary><p data-en="This deletes all readings in EEPROM and cannot be undone. It may take several minutes.">EEPROMに保存した記録をすべて削除します。元に戻せません。数分かかる場合があります。</p><button type="button" class="button danger" id="clear-eeprom-button" disabled data-en="Erase all readings">記録をすべて消去する</button><p id="text-clear-eeprom-status" role="status" aria-live="polite"></p></details>
+        <div hidden><input id="wake-text-input"><button id="check-wake-button" type="button">Check wake</button><button id="submit-wake-button" type="button">Save wake</button><input id="sens-text-input"><button id="check-sens-button" type="button">Check sensor</button><button id="submit-sens-button" type="button">Save sensor</button><input id="save-text-input"><button id="check-save-button" type="button">Check save</button><button id="submit-save-button" type="button">Save frequency</button><button id="check-all-button" type="button">Check all</button><button id="submit-all-button" type="button">Save all</button></div>
+      </div></div></details>
+      <details class="optional" id="feature-beacon"><summary data-en="Scan beacons">ビーコンをスキャンする</summary>
+        <p data-en="Read advertisements without connecting. This is not needed for stored readings and graphs above. Availability depends on your browser.">接続せずに、測定時に発信される電波を読み取る機能です。上の記録・グラフ表示には必要ありません。ブラウザによっては利用できません。</p><p id="scan-support" class="note"></p>
+        <div class="action-row"><button type="button" class="button secondary" id="ble-lescan-button">スキャンする</button><button type="button" class="button secondary" id="ble-lestop-button" hidden>スキャンを止める</button></div>
+        <div class="beacon-readings"><h3 id="textDevNameLe">—</h3><dl><div><dt data-en="Temperature">温度</dt><dd id="textTempLe">—</dd></div><div><dt data-en="Humidity">湿度</dt><dd id="textHumidLe">—</dd></div><div><dt data-en="Battery">電池</dt><dd id="textBattLe">—</dd></div></dl><p id="textTimeLe"></p></div>
+        <details class="small-details"><summary data-en="Google Sheets destination">受信データのGoogle Sheets送信先</summary><p data-en="Use a receiver you have configured. Scanned readings are sent to the URL in this field. Save it to reuse it next time. Clear the field to stop sending.">設定済みの送信先がある場合に使います。スキャンで受信したデータを、入力したURLへ送信します。保存すると次回も利用できます。空欄にすると送信しません。</p><label for="sheets-url-input">Google Sheets URL</label><div class="field-row"><input type="url" id="sheets-url-input" placeholder="https://…"><button type="button" class="button secondary" id="save-url-button" data-en="Save destination">送信先を保存</button></div><p id="sheets-status" role="status"></p></details>
+      </details>
+    </section>
+    <noscript><p>操作にはJavaScriptが必要です。 / Enable JavaScript to use this app.</p></noscript>
+  </main>
+  <footer><a href="https://docs.leafony.com/questions/" data-en="Help and questions" data-en-href="https://docs.leafony.com/en/questions/">困ったとき・質問する</a><a href="https://github.com/Leafony/Sample-Sketches/tree/master/STM32_Logger_Beacon">GitHub</a><p>© 2021 Trillion-Node Engine Project · Version 1.3.0</p></footer>
+  <a hidden id="downloader" href="#"></a>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/5.16.0/d3.min.js" charset="utf-8"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/c3/0.7.20/c3.min.js"></script>
-
-  <!-- Bootstrap -->
-  <script src="https://code.jquery.com/jquery-3.3.1.slim.min.js"
-    integrity="sha384-q8i/X+965DzO0rT7abK41JStQIAqVgRVzpbzo5smXKp4YfRvH+8abtTE1Pi6jizo"
-    crossorigin="anonymous"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.7/umd/popper.min.js"
-    integrity="sha384-UO2eT0CpHqdSJQ6hJty5KVphtPhzWj9WO1clHTMGa3JDZwrnQq4sF86dIHNDz0W1"
-    crossorigin="anonymous"></script>
-  <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/js/bootstrap.min.js"
-    integrity="sha384-JjSmVgyd0p3pXB1rRibZUAYoIIy6OrQ6VrjIEaFf/nJGzIxFDsf4x0xIM+B07jRM"
-    crossorigin="anonymous"></script>
-
-  <!-- NoSleep.js -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/nosleep/0.12.0/NoSleep.min.js" integrity="sha512-DSzvYfxJWRi3E6vfcGQfL5CqOlApxYrrdqRP3hRCnoiZ0oM6+ccYjbtdzQFUrAOI/ehKk0VKFuKs5GseGPkVjQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-
-  <!-- ionicons -->
-  <script type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
-  <script nomodule src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js"></script>
-
-  <!-- axios -->
   <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
-
-  <script type="text/javascript" src="leafony.js"></script>
-  <script type="text/javascript" src="app.js"></script>
-
-  <!-- Language select -->
+  <script src="leafony.js"></script><script src="app.js"></script>
   <script>
-    let langSelect = document.getElementById('languageSelect');
-
-    let lang = (window.navigator.languages && window.navigator.languages[0]) ||
-                window.navigator.language ||
-                window.navigator.userLanguage ||
-                window.navigator.browserLanguage;
-
-    if (lang === 'en') {
-      langSelect.value = 'en';
+    const langSelect = document.getElementById('languageSelect');
+    const translations = Array.from(document.querySelectorAll('[data-en]'), element => ({ element, ja: element.textContent, href: element.getAttribute('href') }));
+    function langSet(language) {
+      document.documentElement.lang = language;
+      translations.forEach(({ element, ja, href }) => {
+        element.textContent = language === 'en' ? element.dataset.en : ja;
+        if (element.dataset.enHref) element.href = language === 'en' ? element.dataset.enHref : href;
+      });
+      if (typeof refreshDemoUi === 'function') refreshDemoUi();
     }
-    else if (lang === 'ja') {
-      langSelect.value = 'ja';
-    }
-    else {
-      langSelect.value = 'ja';
-    }
-
     langSet(langSelect.value);
-
-    langSelect.addEventListener('change', () => {
-      langSet(langSelect.value);
-    });
-
-    function langSet(argLang){
-      var elm = document.getElementsByClassName("langCng");
-      for (var i = 0; i < elm.length; i++) {
-        if(elm[i].getAttribute('lang') === argLang){
-          elm[i].style.display = '';
-        }
-        else{
-          elm[i].style.display = 'none';
-        }
-      }
-    }
+    langSelect.addEventListener('change', () => langSet(langSelect.value));
   </script>
-
-
 </body>
-
 </html>

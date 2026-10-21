@@ -24,6 +24,8 @@ function Leafony() {
 
   let deviceName;
   let uniqueName;
+  let lastError;
+  let connectionId = 0;
 
   let enSleep = false;
 
@@ -35,7 +37,8 @@ function Leafony() {
    * BLEが利用可能かを調べる関数
    */
   function getBleAvailability() {
-    return navigator.bluetooth.getAvailability()
+    if (!navigator.bluetooth) return Promise.resolve(false);
+    return navigator.bluetooth.getAvailability ? navigator.bluetooth.getAvailability() : Promise.resolve(true);
   }
 
   /**
@@ -44,6 +47,8 @@ function Leafony() {
    * @return none
    */
   async function connect() {
+    lastError = null;
+    const attempt = ++connectionId;
     try {
       device = await navigator.bluetooth.requestDevice({
         filters: [
@@ -62,9 +67,12 @@ function Leafony() {
 
       server = await device.gatt.connect();
 
-      connectService(server);
+      await connectService(server, attempt);
     } catch (error) {
+      lastError = error;
       console.log(error);
+      if (attempt === connectionId && device && device.gatt.connected) device.gatt.disconnect();
+      if (attempt === connectionId) device = null;
       return false;
     }
 
@@ -75,7 +83,7 @@ function Leafony() {
    * Bluetooth GATT接続後serviceとcharacteristicに接続する関数
    * @param {*} server
    */
-  async function connectService(server) {
+  async function connectService(server, attempt = connectionId) {
     // デバイス名を取得 (Apple製品は未対応)
     if (!isApple) {
       await getDeviceName(server);
@@ -88,6 +96,7 @@ function Leafony() {
     await char.read.startNotifications();
     char.read.addEventListener('characteristicvaluechanged', handleData);
 
+    if (attempt !== connectionId || !device || !device.gatt.connected) throw new Error('Connection ended during setup');
     onConnected(uniqueName);
   }
 
@@ -157,6 +166,8 @@ function Leafony() {
    * @param {*} event
    */
   function onDisconnected(event) {
+    if (device && event && event.target && event.target !== device) return;
+    connectionId += 1;
 
     console.log('> Bluetooth Device disconnected');
     uniqueName = null;
@@ -287,8 +298,11 @@ function Leafony() {
         });
 
       });
+      return true;
     } catch (error) {
+      lastError = error;
       console.log(error);
+      return false;
     }
   }
 
@@ -325,6 +339,7 @@ function Leafony() {
 
   return {
     getBleAvailability: getBleAvailability,
+    getLastError: () => lastError,
     connect: connect,
     onConnected: function (callback) {
       onConnectedCallback = callback;
@@ -336,7 +351,6 @@ function Leafony() {
     sendCommand: sendCommand,
     disconnect: function () {
       disconnect();
-      device = null;
     },
     onDisconnected: function (callback) {
       onDisconnectedCallback = callback;
